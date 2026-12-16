@@ -1,23 +1,23 @@
-name: Build LineageOS 15.1 Go
+name: Build LineageOS 16.0 Go
 
 on:
   workflow_dispatch:
     inputs:
       target:
-        description: What to build (nothing = only parse the tree, a quick sanity check)
+        description: "What to build (nothing = only parse the tree, a quick sanity check)"
         type: choice
-        default: bacon
+        default: nothing
         options: [nothing, bootimage, systemimage, bacon]
       variant:
-        description: Build variant (userdebug also honors androidboot.selinux=permissive from the LK)
+        description: "Build variant (userdebug also honors androidboot.selinux=permissive from the LK)"
         type: choice
         default: userdebug
         options: [userdebug, eng]
       lineage_branch:
-        description: LineageOS manifest branch
-        default: lineage-15.1
+        description: "LineageOS manifest branch"
+        default: "lineage-16.0"
       build_minutes:
-        description: Time budget for the compile step (the job limit is 360 min, sync takes ~40)
+        description: "Time budget for the compile step (the job limit is 360 min, sync takes ~40)"
         default: "250"
 
 permissions:
@@ -38,6 +38,14 @@ jobs:
       BLOBS_REPO: CaioPl4yy/aeon6735_66_d_n-blobs
       GH_TOKEN: ${{ secrets.BLOBS_TOKEN }}
     steps:
+      - name: Check token
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Secret BLOBS_TOKEN is not set"
+            exit 1
+          fi
+
+      # Must run before checkout: it repartitions the runner disks and mounts the workspace on them.
       - name: Maximize build space
         uses: easimon/maximize-build-space@v10
         with:
@@ -55,7 +63,7 @@ jobs:
         with:
           path: device-tree
 
-      # Baixa o repositório de blobs (que contém o stock_blobs.zip na raiz)
+      # Private repo with stock_blobs.zip at its root
       - name: Checkout proprietary blobs (private repo)
         uses: actions/checkout@v4
         with:
@@ -63,23 +71,24 @@ jobs:
           token: ${{ secrets.BLOBS_TOKEN }}
           path: blobs
 
-      # Baixa APENAS o webview.apk do Release
-      - name: Download webview from private release
+      - name: Check stock_blobs.zip
         run: |
-          echo "Baixando webview.apk..."
-          gh release download v1.0 \
-            --repo "$BLOBS_REPO" \
-            --pattern "webview.apk" \
-            --dir .
+          test -f blobs/stock_blobs.zip || { echo "::error::stock_blobs.zip not found at the root of the blobs repo"; exit 1; }
+          unzip -tq blobs/stock_blobs.zip
+
+      # Only the WebView apk comes from a private release (saves the big webview prebuilt repos)
+      - name: Download webview.apk from the private release
+        run: |
+          gh release download v1.0 --repo "$BLOBS_REPO" --pattern "webview.apk" --dir .
           ls -lh webview.apk
 
       - name: Restore ccache
         uses: actions/cache/restore@v4
         with:
           path: ${{ github.workspace }}/ccache
-          key: ccache-${{ env.DEVICE }}-${{ github.run_id }}
+          key: ccache-pie-${{ env.DEVICE }}-${{ github.run_id }}
           restore-keys: |
-            ccache-${{ env.DEVICE }}-
+            ccache-pie-${{ env.DEVICE }}-
 
       - name: Disk space
         run: df -h / "$GITHUB_WORKSPACE"
@@ -94,7 +103,7 @@ jobs:
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends \
             tzdata ca-certificates curl git gnupg flex bison gperf build-essential zip unzip \
-            zlib1g-dev gcc-multilib g++-multilib libc6-dev-i386 lib32ncurses5-dev \
+            zlib1g-dev gcc-multilib g++-multilib libc6-dev-i386 lib32ncurses5-dev libncurses5 libtinfo5 \
             x11proto-core-dev libx11-dev lib32z1-dev libgl1-mesa-dev libxml2-utils xsltproc \
             fontconfig python python3 openjdk-8-jdk-headless bc rsync lzop schedtool imagemagick \
             libssl-dev liblz4-tool libncurses5-dev lib32readline-dev libsdl1.2-dev pngcrush \
@@ -102,36 +111,34 @@ jobs:
 
           curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo
           chmod +x /usr/local/bin/repo
-
           git config --global user.name "lineage-ci"
           git config --global user.email "lineage-ci@users.noreply.github.com"
           git config --global color.ui false
 
           mkdir -p /work/lineage /work/artifacts
           cd /work/lineage
-
           repo init -u https://github.com/LineageOS/android.git -b "$BRANCH" --depth=1 -g default,-darwin
 
+          # Drop the big WebView prebuilt repos, the apk is injected below.
+          # optional="true": do not abort the sync if a project name does not exist on this branch.
           mkdir -p .repo/local_manifests
           cat > .repo/local_manifests/remove_webview.xml << 'EOF'
           <?xml version="1.0" encoding="UTF-8"?>
           <manifest>
-            <remove-project name="LineageOS/android_external_chromium-webview_prebuilt_arm" />
-            <remove-project name="LineageOS/android_external_chromium-webview_prebuilt_arm64" />
-            <remove-project name="LineageOS/android_external_chromium-webview_prebuilt_x86" />
-            <remove-project name="LineageOS/android_external_chromium-webview_prebuilt_x86_64" />
+            <remove-project name="LineageOS/android_external_chromium-webview_prebuilt_arm" optional="true" />
+            <remove-project name="LineageOS/android_external_chromium-webview_prebuilt_arm64" optional="true" />
+            <remove-project name="LineageOS/android_external_chromium-webview_prebuilt_x86" optional="true" />
+            <remove-project name="LineageOS/android_external_chromium-webview_prebuilt_x86_64" optional="true" />
           </manifest>
           EOF
 
           repo sync -c -j "$(nproc)" --force-sync --no-clone-bundle --no-tags --optimized-fetch
           df -h /work
 
-          # Injeção do WebView
-          echo "Injetando o webview.apk..."
+          # WebView injection
           WEBVIEW_DIR="external/chromium-webview/prebuilt/arm64"
           mkdir -p "$WEBVIEW_DIR"
           cp /work/webview.apk "$WEBVIEW_DIR/webview.apk"
-
           cat > "$WEBVIEW_DIR/Android.mk" << 'EOF'
           LOCAL_PATH := $(call my-dir)
           include $(CLEAR_VARS)
@@ -140,27 +147,27 @@ jobs:
           LOCAL_MODULE_TAGS := optional
           LOCAL_MODULE_SUFFIX := $(COMMON_ANDROID_PACKAGE_SUFFIX)
           LOCAL_CERTIFICATE := PRESIGNED
+          LOCAL_DEX_PREOPT := false
           LOCAL_SRC_FILES := webview.apk
-          LOCAL_PRODUCT_MODULE := true
           include $(BUILD_PREBUILT)
           EOF
 
-          # CORREÇÃO DO CAMINHO: O fabricante é "alps" (baseado no nome do seu repo)
+          # Device tree and vendor tree (manufacturer name: alps)
           DEVPATH="device/alps/$DEVICE"
           mkdir -p "$DEVPATH"
           rsync -a --exclude .git --exclude .github /work/device-tree/ "$DEVPATH/"
-          
-          # Executa o script de vendor
           python3 "$DEVPATH/tools/make_vendor.py" /work/blobs/stock_blobs.zip "vendor/alps/$DEVICE"
 
           export USE_CCACHE=1
+          export CCACHE_EXEC="$(command -v ccache)"
           export CCACHE_DIR=/work/ccache
           export CCACHE_COMPRESS=1
           mkdir -p "$CCACHE_DIR"
-          prebuilts/misc/linux-x86/ccache/ccache -M 7G || true
+          ccache -M 7G || true
 
           OUT="out/target/product/$DEVICE"
           set +e
+          # "m" is a shell function, so it runs inside a bash -c under timeout
           timeout --signal=INT --kill-after=120 "${BUILD_MINUTES}m" bash -c "
             set +u
             source build/envsetup.sh
@@ -170,27 +177,20 @@ jobs:
           RC=${PIPESTATUS[0]}
           set -e
 
-          if [ -f out/error.log ]; then
-            tail -n 300 out/error.log > /work/artifacts/error_tail.log
-          fi
-
+          if [ -f out/error.log ]; then tail -n 300 out/error.log > /work/artifacts/error_tail.log; fi
           [ -f "$OUT/boot.img" ] && cp "$OUT/boot.img" /work/artifacts/ || true
           ls "$OUT"/lineage-*.zip >/dev/null 2>&1 && cp "$OUT"/lineage-*.zip* /work/artifacts/ || true
-
           if [ "$TARGET" = "systemimage" ] && [ -f "$OUT/system.img" ]; then
             gzip -1 -c "$OUT/system.img" > /work/artifacts/system.img.gz
           fi
-
           if [ -d "$OUT/system" ]; then
             python3 "$DEVPATH/tools/check_symbols.py" "$OUT/system" > /work/artifacts/unresolved_symbols.txt 2>&1 || true
           fi
-
           gzip -f /work/artifacts/build.log || true
 
           if [ "$RC" -eq 124 ]; then
             echo "::warning::Compile step hit the time budget. Run the workflow again: the ccache was saved and the next run resumes from it."
           fi
-
           exit "$RC"
           SCRIPT
           chmod +x "$GITHUB_WORKSPACE/build.sh"
@@ -212,7 +212,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ${{ github.workspace }}/ccache
-          key: ccache-${{ env.DEVICE }}-${{ github.run_id }}
+          key: ccache-pie-${{ env.DEVICE }}-${{ github.run_id }}
 
       - name: Upload artifacts
         if: always()
