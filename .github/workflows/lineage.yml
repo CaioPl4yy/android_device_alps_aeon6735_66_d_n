@@ -63,6 +63,22 @@ jobs:
         with:
           path: device-tree
 
+      # Fails in seconds (before the long sync) if a file is not where the build expects it
+      - name: Check device tree files
+        run: |
+          echo "Files in the device tree repo:"
+          find device-tree -type f -not -path '*/.git/*' | sed 's#^device-tree/##' | sort
+          missing=0
+          for f in AndroidProducts.mk BoardConfig.mk device.mk lineage_aeon6735_66_d_n.mk manifest.xml system.prop \
+                   prebuilt/Image.gz-dtb libshim/Android.mk libshim/gui_shim.cpp \
+                   tools/make_vendor.py tools/check_symbols.py rootdir/fstab.mt6735 rootdir/init.mt6735.rc; do
+            if [ ! -f "device-tree/$f" ]; then
+              echo "::error::missing in the repo: $f"
+              missing=1
+            fi
+          done
+          exit $missing
+
       # Private repo with stock_blobs.zip at its root
       - name: Checkout proprietary blobs (private repo)
         uses: actions/checkout@v4
@@ -132,7 +148,11 @@ jobs:
           </manifest>
           EOF
 
-          repo sync -c -j "$(nproc)" --force-sync --no-clone-bundle --no-tags --optimized-fetch
+          # repo prints no progress without a TTY: print a heartbeat so the log shows the sync is alive
+          ( while sleep 120; do echo "[sync] $(date +%T) .repo=$(du -sh .repo 2>/dev/null | cut -f1) free=$(df -h /work | awk 'NR==2{print $4}')"; done ) &
+          HEARTBEAT=$!
+          repo sync -c -j 8 --force-sync --no-clone-bundle --no-tags --optimized-fetch
+          kill "$HEARTBEAT" 2>/dev/null || true
           df -h /work
 
           # WebView injection
