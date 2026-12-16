@@ -1,6 +1,6 @@
 # Unknown Chinese tablet, MT6735 (stock: Android 7.0 NRD90M, build K1035P3_V1.0.0_20230214)
 # Real hardware: 1.5 GB RAM / 16 GB eMMC. The ro.ty.fake.* props in stock are fake specs.
-DEVICE_PATH := device/eastaeon/aeon6735_66_d_n
+DEVICE_PATH := device/alps/aeon6735_66_d_n
 
 # Platform
 TARGET_BOARD_PLATFORM := mt6735
@@ -85,4 +85,61 @@ TW_NO_EXFAT := true
 TW_NO_EXFAT_FUSE := true
 # TODO: stock userdata uses encryptable=<metadata partition>, crypto is left off for now
 
--include vendor/eastaeon/aeon6735_66_d_n/BoardConfigVendor.mk
+# ---------------------------------------------------------------------------
+# Full Android build (LineageOS). Not used by the TWRP build.
+# Everything below is a first guess for bring-up, see README.
+# ---------------------------------------------------------------------------
+ifeq ($(wildcard bootable/recovery/gui),)
+
+TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/rootdir/fstab.mt6735
+TARGET_SYSTEM_PROP := $(DEVICE_PATH)/system.prop
+DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/manifest.xml
+
+NUM_FRAMEBUFFER_SURFACE_BUFFERS := 3
+USE_OPENGL_RENDERER := true
+TARGET_HAS_LEGACY_CAMERA_HAL1 := true
+
+# The MediaTek blobs need these old libgui/libui entry points (see libshim/)
+TARGET_LD_SHIM_LIBS := \
+    /system/vendor/lib/libMtkOmxVenc.so|libshim_gui.so:\
+    /system/vendor/lib/libcam.camnode.so|libshim_gui.so:\
+    /system/vendor/lib/libcam.client.so|libshim_gui.so:\
+    /system/vendor/lib/libcam_utils.so|libshim_gui.so:\
+    /system/vendor/lib/libeffecthal.base.so|libshim_gui.so:\
+    /system/vendor/lib/libgui_ext.so|libshim_gui.so:\
+    /system/vendor/lib/libmtk_mmutils.so|libshim_gui.so:\
+    /system/vendor/lib/libui_ext.so|libshim_gui.so:\
+    /system/vendor/lib64/libMtkOmxVenc.so|libshim_gui.so:\
+    /system/vendor/lib64/libcam.camnode.so|libshim_gui.so:\
+    /system/vendor/lib64/libcam.client.so|libshim_gui.so:\
+    /system/vendor/lib64/libcam_utils.so|libshim_gui.so:\
+    /system/vendor/lib64/libeffecthal.base.so|libshim_gui.so:\
+    /system/vendor/lib64/libgui_ext.so|libshim_gui.so:\
+    /system/vendor/lib64/libmtk_mmutils.so|libshim_gui.so:\
+    /system/vendor/lib64/libui_ext.so|libshim_gui.so
+
+# Wi-Fi: MediaTek CONSYS. TODO: the private driver lib (lib_driver_cmd_mt66xx) is not wired yet.
+BOARD_WLAN_DEVICE := MediaTek
+WPA_SUPPLICANT_VERSION := VER_0_8_X
+BOARD_WPA_SUPPLICANT_DRIVER := NL80211
+BOARD_HOSTAPD_DRIVER := NL80211
+WIFI_DRIVER_FW_PATH_PARAM := /dev/wmtWifi
+WIFI_DRIVER_FW_PATH_STA := STA
+WIFI_DRIVER_FW_PATH_AP := AP
+WIFI_DRIVER_FW_PATH_P2P := P2P
+WIFI_DRIVER_STATE_CTRL_PARAM := /dev/wmtWifi
+WIFI_DRIVER_STATE_ON := 1
+WIFI_DRIVER_STATE_OFF := 0
+
+BOARD_HAVE_BLUETOOTH := true
+
+# Faster first builds. Turn dexpreopt back on later, Go devices benefit from it.
+WITH_DEXPREOPT := false
+DONT_DEXPREOPT_PREBUILTS := true
+
+# SELinux: the stock LK already passes androidboot.selinux=permissive, honored on eng/userdebug
+BOARD_KERNEL_CMDLINE += androidboot.selinux=permissive
+
+endif
+
+-include vendor/alps/aeon6735_66_d_n/BoardConfigVendor.mk
