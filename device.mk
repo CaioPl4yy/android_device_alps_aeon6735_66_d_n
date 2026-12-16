@@ -77,4 +77,5 @@ PRODUCT_PACKAGES += \
     hostapd
 
 PRODUCT_PACKAGES += \
-    libshim_gui
+    libshim_gui \
+    webview
