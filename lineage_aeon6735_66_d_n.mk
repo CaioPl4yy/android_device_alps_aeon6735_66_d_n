@@ -1,7 +1,17 @@
 # LineageOS 16.0 Go (Android 9) for the MT6735 tablet, 1.5 GB RAM
 $(call inherit-product, $(SRC_TARGET_DIR)/product/go_defaults.mk)
 $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit.mk)
+# Telephony is a second phase task, so start from the Wi-Fi only tablet config.
+# The file names differ between LineageOS branches, use the first one that exists.
+ifneq ($(wildcard vendor/lineage/config/common_full_tablet_wifionly.mk),)
+$(call inherit-product, vendor/lineage/config/common_full_tablet_wifionly.mk)
+else ifneq ($(wildcard vendor/lineage/config/common_full_hybrid_wifionly.mk),)
+$(call inherit-product, vendor/lineage/config/common_full_hybrid_wifionly.mk)
+else ifneq ($(wildcard vendor/lineage/config/common_full_tablet.mk),)
 $(call inherit-product, vendor/lineage/config/common_full_tablet.mk)
+else
+$(call inherit-product, vendor/lineage/config/common_full.mk)
+endif
 
 $(call inherit-product, device/alps/aeon6735_66_d_n/device.mk)
 
