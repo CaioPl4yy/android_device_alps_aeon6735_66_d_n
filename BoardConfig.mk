@@ -118,8 +118,9 @@ TARGET_LD_SHIM_LIBS := \
     /system/vendor/lib64/libmtk_mmutils.so|libshim_gui.so:\
     /system/vendor/lib64/libui_ext.so|libshim_gui.so
 
-# Wi-Fi: MediaTek CONSYS. TODO: the private driver lib (lib_driver_cmd_mt66xx) is not wired yet.
-BOARD_WLAN_DEVICE := MediaTek
+# Wi-Fi: MediaTek CONSYS built into the kernel (/dev/wmtWifi). Not working yet, see the TODO below.
+# TODO(wifi): BOARD_WLAN_DEVICE := MediaTek makes libwifi_hal require a libwifi-hal-mt66xx module
+# that this tree does not have yet. Left unset on purpose: the fallback HAL lets the build pass.
 WPA_SUPPLICANT_VERSION := VER_0_8_X
 BOARD_WPA_SUPPLICANT_DRIVER := NL80211
 BOARD_HOSTAPD_DRIVER := NL80211
