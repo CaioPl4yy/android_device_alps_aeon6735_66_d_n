@@ -99,6 +99,9 @@ NUM_FRAMEBUFFER_SURFACE_BUFFERS := 3
 USE_OPENGL_RENDERER := true
 TARGET_HAS_LEGACY_CAMERA_HAL1 := true
 
+# LineageOS 16 wants the kernel image name even with a prebuilt kernel (TARGET_PREBUILT_KERNEL above)
+BOARD_KERNEL_IMAGE_NAME := Image.gz-dtb
+
 # The MediaTek blobs need these old libgui/libui entry points (see libshim/)
 TARGET_LD_SHIM_LIBS := \
     /system/vendor/lib/libMtkOmxVenc.so|libshim_gui.so:\
